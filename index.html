@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>3D &rarr; Retro Pixel-Art Converter (DS 3px &amp; GBA 5px)</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      html, body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #141822;
+        color: #e5e9f0;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      }
+      #viewport {
+        position: fixed;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 264px;
+        background:
+          linear-gradient(45deg, #1b202c 25%, transparent 25%),
+          linear-gradient(-45deg, #1b202c 25%, transparent 25%),
+          linear-gradient(45deg, transparent 75%, #1b202c 75%),
+          linear-gradient(-45deg, transparent 75%, #1b202c 75%);
+        background-size: 24px 24px;
+        background-position: 0 0, 0 12px, 12px -12px, -12px 0;
+        background-color: #151923;
+      }
+      #viewport canvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+        image-rendering: pixelated;
+      }
+      #split-labels {
+        position: fixed;
+        top: 12px;
+        left: 264px;
+        right: 0;
+        display: flex;
+        pointer-events: none;
+        z-index: 4;
+      }
+      .split-tag {
+        flex: 1;
+        text-align: center;
+      }
+      .split-tag span {
+        display: inline-block;
+        padding: 4px 12px;
+        border-radius: 999px;
+        background: rgba(16, 20, 30, 0.78);
+        border: 1px solid rgba(240, 201, 84, 0.38);
+        color: #f0c954;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+      }
+      #split-divider {
+        position: fixed;
+        top: 0;
+        bottom: 0;
+        left: calc(264px + (100% - 264px) / 2);
+        width: 2px;
+        background: rgba(240, 201, 84, 0.45);
+        pointer-events: none;
+        z-index: 3;
+      }
+      #panel {
+        position: fixed;
+        top: 0;
+        left: 0;
+        bottom: 0;
+        width: 264px;
+        background: rgba(16, 20, 30, 0.96);
+        border-right: 1px solid rgba(255, 255, 255, 0.14);
+        padding: 14px 12px;
+        z-index: 10;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        overflow-y: auto;
+        user-select: none;
+      }
+      #panel h1 { font-size: 14px; font-weight: 700; color: #f0c954; }
+      #status { font-size: 11px; color: #a7b1c5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .sec { display: flex; flex-direction: column; gap: 4px; }
+      .sec-label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #95a0b7; }
+      .row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+      button, .file-btn {
+        font-size: 11px;
+        font-weight: 600;
+        padding: 5px 8px;
+        border-radius: 5px;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        background: rgba(42, 50, 68, 0.92);
+        color: #dce2ee;
+        cursor: pointer;
+        text-align: center;
+      }
+      button:hover, .file-btn:hover { background: rgba(62, 72, 96, 0.96); }
+      button.active { background: #c4a442; color: #141822; border-color: #e0c864; }
+      button.primary { background: #3b6ea5; border-color: #5a93cf; color: #fff; flex: 1; }
+      button.primary:hover { background: #4880bc; }
+      .file-btn { display: block; width: 100%; background: #c4a442; color: #141822; border-color: #e0c864; padding: 6px 10px; }
+      .file-btn:hover { background: #d4b452; }
+      input[type="file"] { display: none; }
+      input[type="range"] { flex: 1; accent-color: #c4a442; }
+      input[type="color"] { width: 28px; height: 22px; border: none; background: transparent; cursor: pointer; padding: 0; }
+      .val { font-size: 11px; color: #d5dce9; min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; }
+      hr { border: none; border-top: 1px solid rgba(255, 255, 255, 0.1); }
+      #drop-overlay {
+        position: fixed;
+        inset: 0;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        background: rgba(14, 18, 28, 0.86);
+        border: 3px dashed #f0c954;
+        z-index: 30;
+        pointer-events: none;
+      }
+      #drop-overlay.show { display: flex; }
+      #drop-overlay div {
+        font-size: 22px;
+        font-weight: 700;
+        color: #f0c954;
+        text-align: center;
+      }
+      #empty-hint {
+        position: fixed;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 264px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        pointer-events: none;
+        z-index: 2;
+      }
+      #empty-hint .card {
+        background: rgba(16, 20, 30, 0.72);
+        border: 1px dashed rgba(240, 201, 84, 0.45);
+        border-radius: 12px;
+        padding: 20px 26px;
+        text-align: center;
+        color: #cbd3e3;
+        font-size: 13px;
+        line-height: 1.5;
+      }
+      #empty-hint .card strong { color: #f0c954; display: block; font-size: 15px; margin-bottom: 4px; }
+    </style>
+  </head>
+  <body>
+    <div id="viewport"></div>
+    <div id="split-divider"></div>
+    <div id="split-labels">
+      <div class="split-tag"><span>DS / HD-2D Pixelated (3px)</span></div>
+      <div class="split-tag"><span>GBA Sprite-Scale Pixelated (5px)</span></div>
+    </div>
+
+    <div id="empty-hint">
+      <div class="card">
+        <strong>Drop any 3D model here</strong>
+        Supports <code>.glb</code>, <code>.gltf</code>, <code>.obj</code>, and overlay3d statue <code>.json</code><br />
+        Renders smooth geometry in crisp 3px &amp; 5px pixel art
+      </div>
+    </div>
+
+    <div id="panel">
+      <h1>3D &rarr; Pixel-Art Converter</h1>
+      <div id="status">No model loaded</div>
+      <label class="file-btn">
+        Open Model (.glb / .gltf / .obj / .json)
+        <input id="file-input" type="file" accept=".glb,.gltf,.obj,.json" />
+      </label>
+
+      <div class="sec">
+        <div class="sec-label">View Mode</div>
+        <div class="row" id="mode-btns">
+          <button data-mode="split" class="active">Split (3|5)</button>
+          <button data-mode="3">DS 3px</button>
+          <button data-mode="5">GBA 5px</button>
+          <button data-mode="1">Smooth</button>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-label">Shading Style</div>
+        <div class="row" id="style-btns">
+          <button data-style="cel3" class="active">Cel 3-Band</button>
+          <button data-style="cel2">Cel 2-Band</button>
+          <button data-style="original">Original</button>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-label">Ink Outline</div>
+        <div class="row">
+          <input id="outline-width" type="range" min="0" max="0.025" step="0.001" value="0.012" />
+          <span class="val" id="outline-val">0.012</span>
+          <input id="outline-color" type="color" value="#3a384e" title="Outline color" />
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-label">Background</div>
+        <div class="row" id="bg-btns">
+          <button data-bg="studio" class="active">Studio</button>
+          <button data-bg="transparent">Transparent</button>
+          <button data-bg="light">Light</button>
+        </div>
+      </div>
+
+      <div class="row">
+        <button id="btn-auto" style="flex:1">Auto-Rotate</button>
+        <button id="btn-reset" style="flex:1">Reset View</button>
+      </div>
+
+      <hr />
+      <div class="sec">
+        <div class="sec-label">Export PNGs</div>
+        <div class="row">
+          <button id="exp-3" class="primary">DS (3px)</button>
+          <button id="exp-5" class="primary">GBA (5px)</button>
+        </div>
+        <div class="row">
+          <button id="exp-sheets" style="flex:1">4-Dir Sheets</button>
+          <button id="exp-compare" style="flex:1">Compare PNG</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="drop-overlay"><div>Drop 3D model to convert</div></div>
+    <script type="module" src="/src/app.js"></script>
+  </body>
+</html>
